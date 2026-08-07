@@ -36,8 +36,7 @@ Reddit by this software.
 ### General dog communities (secondary — cross-city, cross-topic)
 - r/dogs (2.9M members — largest general hub)
 - r/DogTraining (trust-building, long-game, not hot-lead source)
-- r/puppy101
-- r/newdogowner (verify exact name at build time)
+- r/puppy101 (covers new-owner content — see note below)
 
 ### Sensitive — include for observation, exclude from Aman's action list unless
 he explicitly opts in per-post
@@ -139,11 +138,11 @@ with its own task names (e.g., MeetMyPaws_RedditDigest_AM,
 MeetMyPaws_RedditDigest_PM). Suggested default times: 09:00 and 18:00 — Aman
 can adjust.
 
-## Open verification item
-r/newdogowner's exact name/casing could not be pre-verified against live Reddit
-(no network access to reddit.com from the planning environment). It is not a
-blocking pre-step: the scraper logs a per-subreddit warning and continues on a
-404/missing subreddit instead of crashing, so the first real run against this
-config doubles as verification. Check the run-stats/errors section of the first
-generated report for any subreddit that returned zero posts with an error, and
-correct the name in config if so.
+## Verification note (resolved)
+r/newdogowner does not exist — confirmed by direct request during build:
+`/r/newdogowner/new/.rss` 302-redirects to Reddit's subreddit *search* page
+(`/subreddits/search.rss?q=newdogowner`), which is Reddit's standard behavior
+for a name with no matching subreddit. A search for "new dog owner" surfaced
+no closer match (top hits: r/dogs, r/BanPitBulls, r/ResponsibleDogOwner — none
+a good fit). Removed from config; r/puppy101 already covers new-owner content
+and remains in the General dog communities list above.

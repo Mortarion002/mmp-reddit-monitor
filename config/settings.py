@@ -9,7 +9,7 @@ from zoneinfo import ZoneInfo
 
 HOT_LEAD_SUBREDDITS = ["AskNYC", "nyc", "Austin"]
 
-GENERAL_SUBREDDITS = ["dogs", "DogTraining", "puppy101", "newdogowner", "AustinFood"]
+GENERAL_SUBREDDITS = ["dogs", "DogTraining", "puppy101", "AustinFood"]
 
 SENSITIVE_SUBREDDITS = ["LonelinessSupport", "socialskills", "lonely"]
 
@@ -27,7 +27,6 @@ SUBREDDIT_BONUS = {
     "dogs": 4.0,
     "dogtraining": 2.0,
     "puppy101": 3.0,
-    "newdogowner": 4.0,
     "austinfood": 1.0,
 }
 
