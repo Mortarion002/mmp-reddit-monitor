@@ -16,7 +16,7 @@ from scraper.reddit_scraper import RedditPost
 
 # Subreddits whose whole purpose is dogs — dog relevance is implicit, no
 # keyword gate required (see PROJECT_BRIEF.md "Scoring / keyword logic").
-DOG_RELEVANCE_IMPLICIT_SUBREDDITS = {"dogs", "dogtraining", "puppy101", "newdogowner"}
+DOG_RELEVANCE_IMPLICIT_SUBREDDITS = {"dogs", "dogtraining", "puppy101"}
 
 HOT_LEAD_BASE_SCORE = 28.0
 DOG_RELEVANCE_BASE_SCORE = 14.0
