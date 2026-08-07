@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from datetime import datetime
 from pathlib import Path
 
@@ -13,6 +14,11 @@ SENSITIVE_WARNING = (
 
 MAX_BODY_PREVIEW_CHARS = 1000
 
+# Reddit's RSS feed fills the body of link/image-only posts (no self-text)
+# with this boilerplate instead of leaving it empty. Treat it the same as
+# an empty body ("link only") rather than showing it as if it were content.
+_LINK_POST_BOILERPLATE = re.compile(r"^submitted by /u/\S+ \[link\] \[comments\]$")
+
 
 def write_report(
     leads: list[RedditLead],
@@ -25,7 +31,9 @@ def write_report(
     error_count: int,
 ) -> Path:
     hot_leads = [lead for lead in leads if lead.classification == "hot_lead"]
-    general = [lead for lead in leads if lead.classification == "general"]
+    general_all = [lead for lead in leads if lead.classification == "general"]
+    general = general_all[: settings.general_list_max_items]
+    general_truncated_count = len(general_all) - len(general)
     sensitive = [lead for lead in leads if lead.classification == "sensitive"]
 
     lines: list[str] = [
@@ -44,6 +52,12 @@ def write_report(
         ]
     )
     lines.extend(_format_section(general))
+    if general_truncated_count > 0:
+        lines.append("")
+        lines.append(
+            f"_+ {general_truncated_count} more General List match(es) not shown "
+            f"(capped at top {settings.general_list_max_items} by score)._"
+        )
 
     lines.extend(
         [
@@ -91,6 +105,8 @@ def _format_section(leads: list[RedditLead]) -> list[str]:
 def _format_lead(lead: RedditLead) -> list[str]:
     post = lead.post
     body = post.body.strip()
+    if _LINK_POST_BOILERPLATE.match(body):
+        body = ""
     if body:
         preview = body[:MAX_BODY_PREVIEW_CHARS]
         if len(body) > MAX_BODY_PREVIEW_CHARS:

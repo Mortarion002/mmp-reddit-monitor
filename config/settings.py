@@ -77,6 +77,7 @@ class Settings:
     timezone: str = "America/New_York"
     recency_window_hours: int = 72
     general_list_threshold: float = 30.0
+    general_list_max_items: int = 15
     hot_lead_subreddits: list[str] = field(default_factory=lambda: list(HOT_LEAD_SUBREDDITS))
     general_subreddits: list[str] = field(default_factory=lambda: list(GENERAL_SUBREDDITS))
     sensitive_subreddits: list[str] = field(default_factory=lambda: list(SENSITIVE_SUBREDDITS))
