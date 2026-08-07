@@ -4,3 +4,9 @@ __pycache__/
 *.db
 .env
 logs/
+
+# Local planning/governance docs - not published to GitHub, kept on disk
+# so Claude Code still reads them in this working directory.
+CLAUDE.md
+PLAN.md
+PROJECT_BRIEF.md
