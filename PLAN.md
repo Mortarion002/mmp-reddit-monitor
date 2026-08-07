@@ -12,120 +12,135 @@ Each step below = its own branch, a real run showing real output, one commit,
 then merge/push, before moving to the next step. No step is checked off on
 "looks right" alone.
 
-## Step 0 — Dependencies
+**Status: all steps complete, verified with real runs against live Reddit.**
 
-- [ ] `requirements.txt`: `requests` only. No selenium, no AI SDKs, no psycopg,
+## Step 0 — Dependencies ✅
+
+- [x] `requirements.txt`: `requests` only. No selenium, no AI SDKs, no psycopg,
   no python-telegram-bot — none of those apply to a read-only, file-output tool.
-- [ ] Confirm `python -m venv .venv` + `pip install -r requirements.txt` works
+  (Also added `tzdata` — Windows Python's `zoneinfo` has no OS-level tz
+  database and raised `ZoneInfoNotFoundError` without it.)
+- [x] Confirmed `python -m venv .venv` + `pip install -r requirements.txt` works
   clean on this machine.
 
-## Step 1 — Config
+## Step 1 — Config ✅
 
 `config/settings.py`
 
-- [ ] 1a. Subreddit lists as plain data (not logic):
+- [x] 1a. Subreddit lists as plain data (not logic):
   - `HOT_LEAD_SUBREDDITS = ["AskNYC", "nyc", "Austin"]`
-  - `GENERAL_SUBREDDITS = ["dogs", "DogTraining", "puppy101", "newdogowner", "AustinFood"]`
+  - `GENERAL_SUBREDDITS = ["dogs", "DogTraining", "puppy101", "AustinFood"]`
+    (`newdogowner` removed — see Step 8b, confirmed nonexistent)
   - `SENSITIVE_SUBREDDITS = ["LonelinessSupport", "socialskills", "lonely"]`
   - `LOW_SIGNAL_SUBREDDITS = ["dogpictures", "aww"]` (deprioritize only, never dropped)
-- [ ] 1b. Keyword lists from PROJECT_BRIEF.md's "Scoring / keyword logic" section:
+- [x] 1b. Keyword lists from PROJECT_BRIEF.md's "Scoring / keyword logic" section:
   hot-lead phrases (relocation/community-seeking) and base dog-relevance terms.
-- [ ] 1c. `Settings` dataclass: `db_path`, `reports_dir`, `request_timeout_seconds`,
-  `timezone`, recency window, score thresholds. Env-var overrides optional —
-  this is a single-operator local tool, defaults matter more than configurability.
-- [ ] 1d. Run: `python -c "from config.settings import load_settings; print(load_settings())"`
-  and confirm it prints sane values with no errors.
+- [x] 1c. `Settings` dataclass: `db_path`, `reports_dir`, `request_timeout_seconds`,
+  `timezone` (default `America/New_York`), recency window (72h), score
+  thresholds, `general_list_max_items` (added after Step 8, see below).
+- [x] 1d. Ran `load_settings()` — prints sane values, no errors.
 
-## Step 2 — Scraper
+## Step 2 — Scraper ✅
 
 `scraper/reddit_scraper.py`
 
-- [ ] 2a. Port `RedditPost` dataclass and `RedditScraper` class from
+- [x] 2a. Ported `RedditPost` dataclass and `RedditScraper` class from
   `../X_Post/reddit_scraper.py` near-verbatim — same `/r/{sub}/new/.rss` and
   `/r/{sub}/search.rss` endpoints, same `X-Ratelimit-Reset` /
   `X-Ratelimit-Remaining` pacing, same 429 retry-with-backoff loop.
-- [ ] 2b. Change only `REDDIT_USER_AGENT` to a distinct string for this tool
-  (Reddit expects a unique UA per application, not a shared/reused one).
-- [ ] 2c. Run against one real subreddit (`dogs`) standalone and confirm it
-  returns parsed `RedditPost` objects with real titles/URLs — show the actual
-  output, not just "no exception raised."
+- [x] 2b. Changed `REDDIT_USER_AGENT` to
+  `script:MeetMyPawsRedditMonitor:1.0 (by /u/AmanKumar)`.
+- [x] 2c. Ran against r/dogs standalone — real titles, URLs, authors, timestamps
+  came back correctly.
 
-## Step 3 — Scoring
+## Step 3 — Scoring ✅
 
 `scoring/scorer.py`
 
-- [ ] 3a. Port the stacking-score shape from `../X_Post/reddit_scorer.py`: base
+- [x] 3a. Ported the stacking-score shape from `../X_Post/reddit_scorer.py`: base
   score by intent, match-strength bonus (title vs. body), multi-keyword bonus,
   recency curve, engagement bonus, subreddit bonus — all additive.
-- [ ] 3b. Swap in this project's keyword groups and a subreddit-bonus map
-  weighted toward `AskNYC` / `nyc` / `Austin`. Drop the Delighted-specific
-  brand bonus entirely — nothing replaces it, it just doesn't apply here.
-- [ ] 3c. Add classification logic on top of score: `sensitive` (subreddit in
-  `SENSITIVE_SUBREDDITS`, tagged regardless of score, routed to its own bucket
-  and never merged into hot-lead/general), `hot_lead` (city subreddit + intent
-  match), `general` (everything else above threshold).
-- [ ] 3d. Unit-check by hand: feed it 3-4 constructed `RedditPost` examples
-  (a clear hot lead, a clear general match, a sensitive-subreddit post, a
-  clear non-match) and confirm each lands in the right bucket with a sane score.
+- [x] 3b. Swapped in this project's keyword groups and a subreddit-bonus map
+  weighted toward `AskNYC` / `nyc` / `Austin`. Dropped the Delighted-specific
+  brand bonus entirely.
+- [x] 3c. Classification logic on top of score: `sensitive` (gated on
+  connection-intent phrases, not dog terms, always its own bucket), `hot_lead`
+  (city subreddit + intent match, or "new dog owner" + "?" combo), `general`
+  (dog-implicit subreddits, or gated subreddits with a dog-term match but no
+  hot-lead intent).
+- [x] 3d. Hand-checked 5 constructed cases (hot lead, general, sensitive, true
+  non-match, new-dog-owner+question combo) — all classified correctly. Caught
+  and fixed a keyword-argument bug in `_pick_primary()` during this check.
 
-## Step 4 — Dedup DB
+## Step 4 — Dedup DB ✅
 
 `db/db.py`
 
-- [ ] 4a. Port the SQLite schema/pattern from `../X_Post/reddit_db.py`:
-  `seen_posts` table keyed by `post_id`, plus a `run_log` table for run history.
-  Drop `hot_lead_alerted` (no auto-alerting in this tool); optionally repurpose
-  a similar flag as "already included in a report" so a post isn't duplicated
-  across two digests.
-- [ ] 4b. Run: insert a fake post_id, confirm `has_seen()` returns True on the
-  second check and False for an unseen id.
+- [x] 4a. Ported the SQLite schema/pattern from `../X_Post/reddit_db.py`:
+  `seen_posts` table keyed by `post_id`, plus a `run_log` table. Dropped
+  `hot_lead_alerted` entirely — no auto-alerting in this tool.
+- [x] 4b. Verified `has_seen()` is False before marking, True after, stays
+  False for a different unseen `post_id`.
 
-## Step 5 — Report writer
+## Step 5 — Report writer ✅
 
 `reports/report_writer.py`
 
-- [ ] 5a. New module (no direct X_Post equivalent — that project pushes to
-  Telegram/Neon, this one writes files). Format matches PROJECT_BRIEF.md's
-  "Output format" section exactly: Hot Leads section, General List section,
-  Sensitive Communities section (with the warning label), run stats footer.
-- [ ] 5b. Include full post text (and top comment if retrievable) or an honest
-  "link only" — never fabricate content that wasn't actually fetched.
-- [ ] 5c. Writes to `reports/YYYY-MM-DD_HHMM.md`.
-- [ ] 5d. Run with 2-3 constructed leads across all three categories and open
-  the actual generated `.md` file to confirm it reads correctly.
+- [x] 5a. Format matches PROJECT_BRIEF.md's "Output format" section exactly:
+  Hot Leads section, General List section, Sensitive Communities section
+  (with the warning label), run stats footer.
+- [x] 5b. Full post text or an honest "link only" fallback — never fabricates.
+  (Also handles Reddit's link/image-post body boilerplate — see Step 8 notes.)
+- [x] 5c. Writes to `reports/YYYY-MM-DD_HHMM.md`.
+- [x] 5d. Verified with constructed leads across all three categories — the
+  actual generated `.md` file read correctly.
 
-## Step 6 — Entry point
+## Step 6 — Entry point ✅
 
 `main.py`
 
-- [ ] 6a. Wire the pipeline: scrape all subreddit groups → score → classify →
+- [x] 6a. Wired the pipeline: scrape all subreddit groups → score → classify →
   filter against dedup DB → write report → mark newly-surfaced posts seen.
-- [ ] 6b. `--dry-run` flag: run scrape+score+report, skip DB writes (per
-  CLAUDE.md's Commands section) — for iterating on scoring without burning
-  through "already seen" state.
-- [ ] 6c. Minimal logger (adapted from `../X_Post/logger.py`, renamed away
-  from `elvan_x_agent`) — stdout + a log file per run.
-- [ ] 6d. Run `python main.py --dry-run` for real, inspect stdout/log and
-  confirm no crash and a report gets written.
+- [x] 6b. `--dry-run` flag skips all DB writes (`start_run`/`finish_run`/
+  `mark_many_seen`) but still reads `has_seen()` for accurate stats.
+- [x] 6c. Minimal logger (`logger.py`, adapted from `../X_Post/logger.py`,
+  renamed away from `elvan_x_agent`) — stdout + a log file per run.
+- [x] 6d. Ran `python main.py --dry-run` for real: scanned 600 posts across all
+  12 configured subreddits, zero errors, report written.
 
-## Step 7 — Scheduling
+## Step 7 — Scheduling ✅
 
-- [ ] 7a. New `.ps1` modeled on `../X_Post/register_elvan_tasks.ps1`'s
-  structure (python path, `New-ScheduledTaskAction/Trigger/Settings` +
-  `Register-ScheduledTask`), but only two tasks: `MeetMyPaws_RedditDigest_AM`
-  (09:00) and `MeetMyPaws_RedditDigest_PM` (18:00), pointing at this repo's
-  `main.py`. No legacy-task cleanup block needed (nothing to clean up here).
-- [ ] 7b. Do not auto-register the scheduled tasks — that's a system-level
-  change outside this tool's own scope; hand the script to Aman to run once
-  he's reviewed it.
+- [x] 7a. `register_mmp_tasks.ps1`, modeled on
+  `../X_Post/register_elvan_tasks.ps1`'s structure, two tasks:
+  `MeetMyPaws_RedditDigest_AM` (09:00) and `MeetMyPaws_RedditDigest_PM`
+  (18:00), pointing at this repo's own venv python and `main.py`.
+- [x] 7b. Not executed — registering scheduled tasks is a system-level change
+  outside this tool's own scope. Aman should review `register_mmp_tasks.ps1`
+  and run it himself when ready.
 
-## Step 8 — First real run (also the subreddit-name verification step)
+## Step 8 — First real run (also the subreddit-name verification step) ✅
 
-- [ ] 8a. Run `python main.py` for real (not dry-run).
-- [ ] 8b. Inspect the generated report's run-stats/errors section for any
-  subreddit that scanned 0 posts with an error — this is where a bad name like
-  a mistyped `newdogowner` would surface. Fix `config/settings.py` if so, re-run.
-- [ ] 8c. Run `main.py` a second time immediately after; confirm the second
-  report shows ~0 "new" posts for anything already captured (dedup working).
-- [ ] 8d. Confirm no unhandled 429s in the logs — if Reddit does rate-limit
-  during the run, confirm the backoff/retry path recovers rather than crashing.
+- [x] 8a. Ran `python main.py` for real (not dry-run).
+- [x] 8b. All 12 subreddits scanned with zero errors — confirms every name in
+  config is valid **except** `newdogowner`, which was checked separately by
+  direct request and confirmed nonexistent (302-redirects to Reddit's
+  subreddit *search* page — its standard "no such subreddit" behavior).
+  Removed from config before this run; no replacement needed, `r/puppy101`
+  already covers new-owner content.
+- [x] 8c. Ran `main.py` a second time ~11 minutes later: `new=1,
+  already_seen=124` — dedup confirmed working correctly.
+- [x] 8d. The second run hit a real 429 on its first request and recovered via
+  the retry/backoff path, finishing with 0 errors.
+
+### Fixes made during Step 8 verification (not in the original plan)
+
+- **Link/image-post body boilerplate**: Reddit's RSS fills the body of posts
+  with no self-text with `"submitted by /u/{author} [link] [comments]"`
+  instead of leaving it empty (hit 13/126 leads in the first real run).
+  `report_writer.py` now detects this and treats it as "link only".
+- **General List volume**: the first real run surfaced 126 General List leads
+  in one digest (dog-relevance is implicit for r/dogs/DogTraining/puppy101,
+  so most posts there qualify) — too much for a twice-daily manual read.
+  Added `general_list_max_items` (default 15, matches X_Post's digest-capping
+  pattern) with a "+N more" note when truncated. Hot Leads and Sensitive stay
+  uncapped.
