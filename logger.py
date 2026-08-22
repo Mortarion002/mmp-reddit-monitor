@@ -7,13 +7,13 @@ from datetime import datetime
 from config.settings import Settings
 
 
-def setup_logger(settings: Settings) -> logging.Logger:
+def setup_logger(settings: Settings, logger_name: str = "mmp_reddit_monitor") -> logging.Logger:
     logs_dir = settings.base_dir / "logs"
     logs_dir.mkdir(parents=True, exist_ok=True)
     if getattr(sys.stdout, "encoding", None) != "utf-8" and hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
-    logger = logging.getLogger("mmp_reddit_monitor")
+    logger = logging.getLogger(logger_name)
     if logger.handlers:
         return logger
 
@@ -26,7 +26,7 @@ def setup_logger(settings: Settings) -> logging.Logger:
     logger.addHandler(stream_handler)
 
     file_handler = logging.FileHandler(
-        logs_dir / f"mmp_reddit_monitor_{log_date}.log",
+        logs_dir / f"{logger_name}_{log_date}.log",
         encoding="utf-8",
     )
     file_handler.setFormatter(formatter)

@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Any
 
 from scoring.scorer import RedditLead
+from scraper.reddit_search import LocalResourceResult
 
 
 class RedditDatabase:
@@ -33,7 +34,9 @@ class RedditDatabase:
               classification TEXT,
               score REAL,
               created_at TEXT,
-              first_seen TEXT NOT NULL
+              first_seen TEXT NOT NULL,
+              source TEXT NOT NULL DEFAULT 'monitor',
+              subcategory TEXT
             );
 
             CREATE TABLE IF NOT EXISTS run_log (
@@ -55,7 +58,20 @@ class RedditDatabase:
             ON run_log(started_at);
             """
         )
+        self._migrate_seen_posts_columns()
         self.conn.commit()
+
+    def _migrate_seen_posts_columns(self) -> None:
+        """Add source/subcategory to seen_posts DBs created before search mode existed."""
+        existing_columns = {
+            row["name"] for row in self.conn.execute("PRAGMA table_info(seen_posts)")
+        }
+        if "source" not in existing_columns:
+            self.conn.execute(
+                "ALTER TABLE seen_posts ADD COLUMN source TEXT NOT NULL DEFAULT 'monitor'"
+            )
+        if "subcategory" not in existing_columns:
+            self.conn.execute("ALTER TABLE seen_posts ADD COLUMN subcategory TEXT")
 
     def start_run(self, started_at: str) -> int:
         cursor = self.conn.execute(
@@ -120,8 +136,9 @@ class RedditDatabase:
                 """
                 INSERT INTO seen_posts (
                   post_id, post_url, subreddit, author, title, matched_keywords,
-                  primary_keyword, classification, score, created_at, first_seen
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                  primary_keyword, classification, score, created_at, first_seen,
+                  source
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'monitor')
                 ON CONFLICT(post_id) DO UPDATE SET
                   post_url = excluded.post_url,
                   subreddit = excluded.subreddit,
@@ -145,6 +162,44 @@ class RedditDatabase:
                     lead.score,
                     lead.post.created_at.isoformat(),
                     seen_at,
+                ),
+            )
+        self.conn.commit()
+
+    def mark_many_seen_search(self, results: list[LocalResourceResult], seen_at: str) -> None:
+        """Same seen_posts dedup table as the monitor, tagged source='search'
+        so local-resource search hits and monitor leads can be told apart."""
+        for result in results:
+            self.conn.execute(
+                """
+                INSERT INTO seen_posts (
+                  post_id, post_url, subreddit, author, title, matched_keywords,
+                  primary_keyword, classification, score, created_at, first_seen,
+                  source, subcategory
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, 'search', ?)
+                ON CONFLICT(post_id) DO UPDATE SET
+                  post_url = excluded.post_url,
+                  subreddit = excluded.subreddit,
+                  author = excluded.author,
+                  title = excluded.title,
+                  matched_keywords = excluded.matched_keywords,
+                  primary_keyword = excluded.primary_keyword,
+                  classification = excluded.classification,
+                  created_at = excluded.created_at,
+                  subcategory = excluded.subcategory
+                """,
+                (
+                    result.post.post_id,
+                    result.post.post_url,
+                    result.post.subreddit,
+                    result.post.author,
+                    result.post.title,
+                    result.query,
+                    result.query,
+                    result.classification,
+                    result.post.created_at.isoformat(),
+                    seen_at,
+                    result.subcategory,
                 ),
             )
         self.conn.commit()

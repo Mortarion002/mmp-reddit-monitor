@@ -4,6 +4,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+from scraper.reddit_search import SearchTarget
+
 
 # --- Subreddit groups (see PROJECT_BRIEF.md "Target subreddits") ---
 
@@ -66,6 +68,59 @@ BASE_DOG_TERMS = [
     "pup",
     "canine",
 ]
+
+
+# --- Search mode: active resource-discovery queries (see scraper/reddit_search.py) ---
+#
+# Separate from the monitor's keyword/scoring config above — this powers a
+# different job (actively searching for local resources to manually review),
+# not the new-post monitor's hot_lead/general/sensitive classification.
+#
+# Each neighbourhood gets its own subreddit list here; SEARCH_QUERIES is built
+# from ACTIVE_NEIGHBORHOOD. To move to the next neighbourhood (West Village,
+# SoHo, ...), add an entry to NEIGHBORHOOD_SUBREDDITS and NEIGHBORHOOD_DISPLAY_NAMES,
+# then point ACTIVE_NEIGHBORHOOD at it — no other restructuring needed.
+
+NEIGHBORHOOD_SUBREDDITS: dict[str, list[str]] = {
+    "UpperWestSide": ["UpperWestSide", "manhattan"],
+}
+
+NEIGHBORHOOD_DISPLAY_NAMES: dict[str, str] = {
+    "UpperWestSide": "Upper West Side",
+}
+
+# NYC-wide subreddits used for categories that aren't neighbourhood-specific.
+NYC_WIDE_SUBREDDITS = ["AskNYC", "nyc"]
+
+ACTIVE_NEIGHBORHOOD = "UpperWestSide"
+
+
+def _build_search_queries(neighborhood: str) -> list[SearchTarget]:
+    hood_subs = NEIGHBORHOOD_SUBREDDITS.get(neighborhood, [])
+    hood_name = NEIGHBORHOOD_DISPLAY_NAMES.get(neighborhood, neighborhood)
+    targets: list[SearchTarget] = []
+
+    def add(subcategory: str, query: str, subreddits: list[str], *, sitewide: bool = False) -> None:
+        for sub in subreddits:
+            targets.append(SearchTarget(subcategory=subcategory, query=query, subreddit=sub))
+        if sitewide:
+            targets.append(SearchTarget(subcategory=subcategory, query=query, subreddit=None))
+
+    add("cafe", "dog-friendly cafes restaurants hotels shops", hood_subs, sitewide=True)
+    add("business", "dog trainers groomers walkers pet business", hood_subs)
+    add("charity", "dog charity shelter rescue rehoming", hood_subs + NYC_WIDE_SUBREDDITS)
+    add("community_group", "community expat new resident group", NYC_WIDE_SUBREDDITS)
+    add("event", "dog show fair charity walk seasonal event", NYC_WIDE_SUBREDDITS)
+    add("creator", "local dog photographer influencer creator", NYC_WIDE_SUBREDDITS)
+    add("dog_run", "dog run walking area", hood_subs)
+    add("community_group", f"{hood_name} dog owners", hood_subs)
+
+    return targets
+
+
+SEARCH_QUERIES: list[SearchTarget] = _build_search_queries(ACTIVE_NEIGHBORHOOD)
+
+DEFAULT_SEARCH_RESULTS_PER_QUERY = 10
 
 
 @dataclass(slots=True)
