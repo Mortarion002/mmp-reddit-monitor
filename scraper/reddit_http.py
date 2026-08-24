@@ -73,6 +73,12 @@ def _parse_atom_entry(entry: ET.Element, subreddit: str | None) -> RedditPost | 
     search results and the subreddit is read from the entry itself.
     """
     raw_id = (entry.findtext(f"{{{ATOM_NS}}}id") or "").strip()
+    # Reddit's fullname prefixes: t3_ = link/post, t5_ = subreddit. Sitewide
+    # search mixes subreddit-community matches into the same feed as posts —
+    # reject anything that isn't an actual post rather than fabricate a
+    # post-shaped record out of a community listing.
+    if not raw_id.startswith("t3_"):
+        return None
     post_id = raw_id.removeprefix("t3_")
     if not post_id:
         return None
@@ -100,6 +106,13 @@ def _parse_atom_entry(entry: ET.Element, subreddit: str | None) -> RedditPost | 
     body = _extract_body_from_atom_content(content_el.text or "") if content_el is not None else ""
 
     resolved_subreddit = subreddit or _category_subreddit(entry) or "unknown"
+
+    # A post to a Redditor's own profile feed is category-tagged "u/username"
+    # (or "u_username") instead of a real subreddit — sitewide search mixes
+    # these in. That's not a community post, and treating it as one would
+    # smuggle the poster's username into the "subreddit" field. Reject it.
+    if resolved_subreddit.lower().startswith(("u/", "u_")):
+        return None
 
     return RedditPost(
         post_id=post_id,
