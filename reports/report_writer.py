@@ -4,8 +4,9 @@ import re
 from datetime import datetime
 from pathlib import Path
 
-from config.settings import Settings
+from config.settings import BROAD_SEARCH_MAX_AGE_DAYS, Settings
 from scoring.scorer import RedditLead
+from scraper.reddit_broad_search import ConnectionIntentResult
 from scraper.reddit_search import LocalResourceResult
 
 SENSITIVE_WARNING = (
@@ -17,6 +18,12 @@ SEARCH_REPORT_DISCLAIMER = (
     "Informational surfacing only — nothing here has been contacted, posted to, "
     "or messaged. Cross-check the handbook's outreach permission rules before any "
     "mention of a business, charity, or event (some require permission first)."
+)
+
+BROAD_SEARCH_REPORT_DISCLAIMER = (
+    "Post-level research only — no individual users identified, listed, or "
+    "targeted. For qualitative review and handbook-compliant engagement "
+    "planning only."
 )
 
 MAX_BODY_PREVIEW_CHARS = 1000
@@ -218,4 +225,89 @@ def _format_search_result(result: LocalResourceResult) -> list[str]:
         f"Matched query: {result.query}",
         f"Link: {post.post_url}",
         snippet_line,
+    ]
+
+
+def write_broad_search_report(
+    results: list[ConnectionIntentResult],
+    *,
+    settings: Settings,
+    generated_at: datetime,
+    queries_run: int,
+    new_results_found: int,
+    already_seen: int,
+    excluded_age_count: int,
+    excluded_country_count: int,
+    error_count: int,
+) -> Path:
+    non_sensitive = sorted(
+        (r for r in results if not r.is_sensitive), key=lambda r: r.created_at, reverse=True
+    )
+    sensitive = sorted(
+        (r for r in results if r.is_sensitive), key=lambda r: r.created_at, reverse=True
+    )
+
+    lines: list[str] = [
+        f"Meet My Paws Connection-Intent Search — {generated_at.strftime('%B %d, %Y %H:%M')}",
+        "",
+        f"> {BROAD_SEARCH_REPORT_DISCLAIMER}",
+        "",
+        "## Connection-Seeking Posts",
+        "",
+    ]
+    lines.extend(_format_broad_search_section(non_sensitive))
+
+    lines.extend(
+        [
+            "",
+            "## ⚠️ Sensitive Language Detected — Observation Only",
+            "",
+            f"> {SENSITIVE_WARNING}",
+            "",
+        ]
+    )
+    lines.extend(_format_broad_search_section(sensitive))
+
+    lines.extend(
+        [
+            "",
+            "## Run stats",
+            "",
+            f"- Search queries run: {queries_run}",
+            f"- New results found: {new_results_found}",
+            f"- Already-seen (deduped): {already_seen}",
+            f"- Excluded (older than {BROAD_SEARCH_MAX_AGE_DAYS} days): {excluded_age_count}",
+            f"- Excluded (no US/Canada match): {excluded_country_count}",
+            f"- Errors/rate-limit events: {error_count}",
+        ]
+    )
+
+    settings.reports_dir.mkdir(parents=True, exist_ok=True)
+    filename = generated_at.strftime("%Y-%m-%d_%H%M") + "_broad_search.md"
+    report_path = settings.reports_dir / filename
+    report_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return report_path
+
+
+def _format_broad_search_section(results: list[ConnectionIntentResult]) -> list[str]:
+    if not results:
+        return ["_No matches in this section for this run._"]
+
+    lines: list[str] = []
+    for result in results:
+        lines.extend(_format_broad_search_result(result))
+        lines.append("")
+    if lines and lines[-1] == "":
+        lines.pop()
+    return lines
+
+
+def _format_broad_search_result(result: ConnectionIntentResult) -> list[str]:
+    return [
+        f"**r/{result.subreddit} — {result.title}**",
+        f"Link: {result.post_url}",
+        f"Posted: {result.created_at.isoformat()}",
+        f"Matched query: {result.matched_query}",
+        f"US/Canada match method: {result.country_match_method}",
+        f"Sensitive flag: {'yes' if result.is_sensitive else 'no'}",
     ]

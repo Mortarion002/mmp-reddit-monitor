@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Any
 
 from scoring.scorer import RedditLead
+from scraper.reddit_broad_search import ConnectionIntentResult
 from scraper.reddit_search import LocalResourceResult
 
 
@@ -200,6 +201,43 @@ class RedditDatabase:
                     result.post.created_at.isoformat(),
                     seen_at,
                     result.subcategory,
+                ),
+            )
+        self.conn.commit()
+
+    def mark_many_seen_broad_search(self, results: list[ConnectionIntentResult], seen_at: str) -> None:
+        """Same seen_posts dedup table, tagged source='broad_search'. No author
+        is written — ConnectionIntentResult carries no author field, by design
+        (post-level research only, never per-user)."""
+        for result in results:
+            self.conn.execute(
+                """
+                INSERT INTO seen_posts (
+                  post_id, post_url, subreddit, author, title, matched_keywords,
+                  primary_keyword, classification, score, created_at, first_seen,
+                  source, subcategory
+                ) VALUES (?, ?, ?, NULL, ?, ?, ?, ?, NULL, ?, ?, 'broad_search', ?)
+                ON CONFLICT(post_id) DO UPDATE SET
+                  post_url = excluded.post_url,
+                  subreddit = excluded.subreddit,
+                  title = excluded.title,
+                  matched_keywords = excluded.matched_keywords,
+                  primary_keyword = excluded.primary_keyword,
+                  classification = excluded.classification,
+                  created_at = excluded.created_at,
+                  subcategory = excluded.subcategory
+                """,
+                (
+                    result.post_id,
+                    result.post_url,
+                    result.subreddit,
+                    result.title,
+                    result.matched_query,
+                    result.matched_query,
+                    result.classification,
+                    result.created_at.isoformat(),
+                    seen_at,
+                    result.country_match_method,
                 ),
             )
         self.conn.commit()

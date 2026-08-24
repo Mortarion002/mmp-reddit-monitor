@@ -58,6 +58,25 @@ def rank_posts(
     return sorted(leads, key=lambda item: item.score, reverse=True)
 
 
+def has_sensitive_intent_language(
+    post: RedditPost,
+    *,
+    hot_lead_matches: list["KeywordMatch"] | None = None,
+    has_new_dog_owner_question: bool | None = None,
+) -> bool:
+    """Loneliness/isolation + connection-seeking phrase check — the same
+    gating score_post() uses to classify a post as 'sensitive'. Exposed so
+    other modes (e.g. scraper/reddit_broad_search.py) can flag the same
+    language without duplicating or weakening the check. Pass the precomputed
+    values when you already have them (as score_post does); omit them for a
+    fresh standalone check."""
+    if hot_lead_matches is None:
+        hot_lead_matches = _find_matches(post, HOT_LEAD_PHRASES)
+    if has_new_dog_owner_question is None:
+        has_new_dog_owner_question = _has_new_dog_owner_question(post)
+    return bool(hot_lead_matches) or has_new_dog_owner_question
+
+
 def score_post(
     post: RedditPost,
     settings: Settings,
@@ -81,7 +100,9 @@ def score_post(
     if is_sensitive:
         # Sensitive subreddits are their own topic (loneliness/connection) —
         # gated on connection-intent phrases, not dog terms.
-        if not hot_lead_matches and not has_new_dog_owner_question:
+        if not has_sensitive_intent_language(
+            post, hot_lead_matches=hot_lead_matches, has_new_dog_owner_question=has_new_dog_owner_question
+        ):
             return None
         matches = hot_lead_matches
         primary = _pick_primary(matches, has_new_dog_owner_question=has_new_dog_owner_question)

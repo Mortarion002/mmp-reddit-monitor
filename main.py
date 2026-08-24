@@ -16,9 +16,21 @@ from scraper.reddit_scraper import DEFAULT_POSTS_PER_SUBREDDIT, RedditPost, Redd
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Meet My Paws Reddit research monitor")
     parser.add_argument(
+        "--mode",
+        choices=["monitor", "search"],
+        default="monitor",
+        help=(
+            "monitor (default): the new-post hot_lead/general/sensitive digest. "
+            "search: reddit_search.py's UWS-scoped local-resource search. "
+            "(reddit_broad_search.py's sitewide connection-intent search exists but "
+            "isn't wired in here — its unscoped matching returned mostly off-topic "
+            "noise; run broad_search_main.py directly if you want it anyway.)"
+        ),
+    )
+    parser.add_argument(
         "--dry-run",
         action="store_true",
-        help="Scrape and score but don't write to the dedup DB (mark_many_seen/run_log).",
+        help="Scrape/search and write a report but don't write to the dedup DB.",
     )
     return parser
 
@@ -109,6 +121,13 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     settings = load_settings(Path(__file__).resolve().parent)
+
+    if args.mode == "search":
+        import search_main
+
+        logger = setup_logger(settings, logger_name="mmp_reddit_search")
+        return search_main.run(settings, logger, dry_run=args.dry_run)
+
     logger = setup_logger(settings)
     return run(settings, logger, dry_run=args.dry_run)
 
